@@ -1,9 +1,12 @@
 """
-Online updates for Muvi from GitHub Releases (public repo, no token, no update code).
+Online updates for Muvi from GitHub Releases (public repo, no token).
 
 Flow (Settings -> "Check for updates" -> "Update now"):
   1. check      GET /releases/latest (or all releases on the beta channel),
-                pick Muvi-<version>-<lang>.zip.
+                pick Muvi-<version>-<lang>.zip. If one is newer and an update code is needed,
+                ask the serial admin whether this tablet has one (see "Update codes").
+  1b. code      "Update now" opens the code screen; the 4-digit code from support is checked
+                with the serial admin and written into last_update.json.
   2. download   stream the zip to C:\\kiosk_launcher\\updates\\, verify SHA256SUMS.txt.
   3. extract    unzip to C:\\kiosk_launcher\\app_new\\ and sanity-check it.
   4. apply      write a small PowerShell script, start it hidden, quit the app.
@@ -19,6 +22,9 @@ Layout on the tablet (frozen build) - same as BrainGym:
   C:\\kiosk_launcher\\app_prev\\           (previous version, kept for rollback)
   C:\\kiosk_launcher\\updates\\            (downloads, apply script, logs)
   C:\\kiosk_launcher\\update_channel.txt  (optional: "beta" to also get pre-releases)
+
+After the update the new version reports the code as used (pending_code.json, retried on
+every start until the serial admin has it). Same serial admin API as Satori.
 
 The UI polls UpdateController.snapshot(); all work runs in background threads.
 """
@@ -41,6 +47,8 @@ from typing import Any, Callable, Optional
 
 import requests
 
+from constants.constants import SERIAL_ADMIN_URL, UPDATE_CODE_REQUIRED
+
 APP_NAME = "Muvi"
 UPDATE_ENABLED = True
 UPDATE_RELEASES_REPO = "Gharieni-Middle-East/muvi-releases"
@@ -49,7 +57,9 @@ GITHUB_API = "https://api.github.com"
 CHECKSUM_ASSET = "SHA256SUMS.txt"
 VERSION_FILE = "version.txt"
 STARTED_FLAG = "started.flag"
-UPDATE_NOTE = "last_update.json"   # {"from": old, "to": new} - read once by the next start
+UPDATE_NOTE = "last_update.json"   # {"from": old, "to": new, "code": c} - read once by the next start
+PENDING_CODE = "pending_code.json" # update code still to be reported as used (retried each start)
+CODE_TIMEOUT = (10, 20)            # serial admin (connect, read), like Satori
 HEALTH_TIMEOUT_SECONDS = 90
 
 # Muvi keeps nothing in its app folder between versions (demo.wav ships inside the build).
@@ -213,11 +223,11 @@ def mark_started() -> None:
         print(f"[Update] Could not write started flag: {exc}")
 
 
-def _write_update_note(new_version: str) -> None:
+def _write_update_note(new_version: str, code: Optional[str] = None) -> None:
     try:
         updates_dir().mkdir(parents=True, exist_ok=True)
         (updates_dir() / UPDATE_NOTE).write_text(
-            json.dumps({"from": current_version(), "to": new_version}), encoding="utf-8"
+            json.dumps({"from": current_version(), "to": new_version, "code": code or ""}), encoding="utf-8"
         )
     except OSError as exc:
         _log(f"Could not write update note: {exc}")
@@ -246,9 +256,141 @@ def take_update_notice() -> Optional[dict]:
         return None
     if current_version() == target:
         _log(f"Started after update to {target}")
+        if note.get("code"):
+            _save_pending_code(str(note["code"]), target)
         return {"kind": "updated", "version": target}
+    # Rolled back: the code was never reported as used, so it still works for the next try.
     _log(f"Update to {target} did not stay installed (running {current_version()})")
     return {"kind": "failed", "version": target}
+
+
+# --------------------------------------------------------------------------- #
+# Update codes (serial admin: /api/update-code/status, /verify and /complete)
+# --------------------------------------------------------------------------- #
+
+CODE_CHECK_FAILED = "Could not check the update code. Please try again."
+
+
+def _tablet_identity():
+    """(serial, device ID) from activation.json - what the serial admin knows this tablet by."""
+    import DeviceInfo
+    return DeviceInfo.activation_serial(), DeviceInfo.activation_device_id()
+
+
+def _display_device_id() -> str:
+    """Device ID shown with "Contact support": the one stored at activation, else the hardware's."""
+    try:
+        import DeviceInfo
+        return DeviceInfo.activation_device_id() or DeviceInfo.device_id()
+    except Exception as exc:  # noqa: BLE001 - only used in a message
+        _log(f"Could not read the device ID: {exc!r}")
+        return ""
+
+
+def _code_request(endpoint: str, payload: dict) -> dict:
+    """POST to the serial admin. No answer -> NO_INTERNET (the existing offline handling)."""
+    try:
+        resp = requests.post(
+            f"{SERIAL_ADMIN_URL}/api/update-code/{endpoint}", json=payload, timeout=CODE_TIMEOUT
+        )
+    except requests.RequestException as exc:
+        _log(f"Update code {endpoint}: no answer ({exc!r})")
+        raise UpdateError(NO_INTERNET)
+    try:
+        result = resp.json() if resp.status_code == 200 else None
+    except ValueError:
+        result = None
+    if not isinstance(result, dict):
+        _log(f"Update code {endpoint} failed: HTTP {resp.status_code} {resp.text[:200]}")
+        raise UpdateError(CODE_CHECK_FAILED)
+    return result
+
+
+def update_code_status() -> dict:
+    """
+    On "Check for updates": does this tablet have a usable update code?
+    Returns {"status": ready | no_code | expired | locked | not_activated | unknown_device}.
+    """
+    serial, device = _tablet_identity()
+    if not serial or not device:
+        _log("Update code status: not_activated (no activation.json)")
+        return {"status": "not_activated"}
+    result = _code_request("status", {"serial": serial, "deviceUniqueId": device})
+    _log(f"Update code status: {result.get('status')}")
+    return result
+
+
+def _code_needed() -> bool:
+    return bool(UPDATE_CODE_REQUIRED) and update_channel() != "beta"
+
+
+def find_update_with_code():
+    """(release or None, code status or None). Code status is only asked when an update exists."""
+    release = find_update()
+    if release is None or not _code_needed():
+        return release, None
+    return release, update_code_status().get("status")
+
+
+def verify_update_code(code: str) -> dict:
+    """
+    Ask the serial admin whether `code` lets this tablet update. Does not use the code up.
+    Returns {"status": ok | no_code | wrong_code | expired | locked | not_activated | unknown_device,
+             "attemptsLeft": n}.
+    """
+    serial, device = _tablet_identity()
+    if not serial or not device:
+        _log("Update code check: not_activated (no activation.json)")
+        return {"status": "not_activated"}
+    result = _code_request("verify", {"serial": serial, "deviceUniqueId": device, "code": code})
+    _log(f"Update code check: {result.get('status')}")
+    return result
+
+
+def _save_pending_code(code: str, version: str) -> None:
+    try:
+        serial, device = _tablet_identity()
+        updates_dir().mkdir(parents=True, exist_ok=True)
+        (updates_dir() / PENDING_CODE).write_text(
+            json.dumps({"serial": serial, "deviceUniqueId": device, "code": code, "version": version}),
+            encoding="utf-8",
+        )
+        _log(f"Update code for {version} will be reported as used")
+    except OSError as exc:
+        _log(f"Could not save pending code: {exc}")
+
+
+def complete_pending_code_async() -> None:
+    """
+    After an update with a code: tell the serial admin the code is used (retried each start).
+    main.py calls this once the window has loaded, after mark_started().
+    """
+    path = updates_dir() / PENDING_CODE
+    if not is_frozen() or not path.is_file():
+        return
+
+    def _send():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            target = normalize_version(str(payload.get("version") or ""))
+            if target and is_newer(target, current_version()):
+                # The new version saved this, then the update was rolled back: the code stays usable.
+                _log(f"Update to {target} was rolled back (running {current_version()}): "
+                     "code not reported as used")
+                path.unlink(missing_ok=True)
+                return
+            resp = requests.post(
+                f"{SERIAL_ADMIN_URL}/api/update-code/complete", json=payload, timeout=CODE_TIMEOUT
+            )
+            if resp.status_code == 200:
+                _log(f"Update code reported as used: {resp.json().get('status')}")
+                path.unlink(missing_ok=True)
+            else:
+                _log(f"Reporting update code failed: HTTP {resp.status_code} (will retry next start)")
+        except Exception as exc:  # noqa: BLE001 - offline: try again next start
+            _log(f"Reporting update code failed (will retry next start): {exc!r}")
+
+    threading.Thread(target=_send, name="update-code-complete", daemon=True).start()
 
 
 # --------------------------------------------------------------------------- #
@@ -609,8 +751,10 @@ def start_apply(release: ReleaseInfo) -> None:
 
 class UpdateController:
     """
-    States: idle, checking, up_to_date, available, downloading, installing, offline, error.
-    snapshot() -> {"state", "percent", "message", "version", "available", "notes", "can_install"}
+    States: idle, checking, up_to_date, available, needs_code, downloading, installing, offline, error.
+    needs_code: an update exists, but this tablet has no usable update code (reason only in update.log).
+    snapshot() -> {"state", "percent", "message", "version", "available", "notes", "can_install",
+                   "code_required", "code_skip", "device_id"}
     `on_quit` is called (from a worker thread) when the apply script is running and the app
     must exit so the folders can be swapped.
     """
@@ -619,10 +763,14 @@ class UpdateController:
         self._on_quit = on_quit
         self._lock = threading.Lock()
         self._cancel = threading.Event()
+        self._verifying = threading.Lock()
         self.state = "idle"
         self.percent = 0
         self.message = ""
         self.release: Optional[ReleaseInfo] = None
+        self.device_id = ""                       # shown with the needs_code message
+        self._allow_skip = False                  # beta channel: the code screen can be skipped
+        self._verified_code: Optional[str] = None # last code the serial admin accepted
 
     @property
     def busy(self) -> bool:
@@ -643,6 +791,9 @@ class UpdateController:
                 "available": release.version if release else None,
                 "notes": (release.notes[:600] if release else ""),
                 "can_install": can_install(),
+                "code_required": bool(UPDATE_CODE_REQUIRED),   # "Update now" opens the code screen
+                "code_skip": self._allow_skip,
+                "device_id": self.device_id,
             }
 
     def _thread(self, target, name: str) -> None:
@@ -671,17 +822,75 @@ class UpdateController:
         self._set("checking")
 
         def job():
-            release = find_update()
+            release, code_status = find_update_with_code()
             with self._lock:
                 self.release = release
+                self._allow_skip = update_channel() == "beta"
+                self._verified_code = None
             if release is None:
                 self._set("up_to_date")
-            else:
+            elif code_status in (None, "ready"):
                 self._set("available")
+            else:
+                # Update exists, but support has to give this tablet a code first.
+                self._needs_code(code_status)
         self._thread(job, "update-check")
 
-    def install(self) -> None:
+    def _needs_code(self, reason: str) -> None:
+        _log(f"Update needs a code from support: {reason}")
+        self.device_id = _display_device_id()
+        self._set("needs_code")
+
+    def set_needs_code(self, reason: str) -> None:
+        """Code screen found the code gone (replaced/expired/locked): back to the support message."""
+        if not self.busy:
+            self._needs_code(reason)
+
+    def verify_code(self, code: str) -> dict[str, Any]:
+        """
+        Code screen, 4 digits entered. Blocks the calling thread until the serial admin answers.
+        Returns {"status": ok | wrong_code | offline | error | <any other server status>,
+                 "attemptsLeft": n, "message": text for "error"}.
+        ok -> remembered for install(code). Anything but ok / wrong_code / offline / error ->
+        needs_code (the code can't be used any more).
+        """
+        code = str(code or "").strip()
+        if not re.fullmatch(r"\d{4}", code):
+            return {"status": "error", "message": "Enter the 4-digit update code."}
+        if self.state != "available" or self.release is None:
+            return {"status": "error", "message": "Check for updates first."}
+        if not self._verifying.acquire(blocking=False):
+            return {"status": "error", "message": "Already checking the code…"}
+        try:
+            try:
+                result = verify_update_code(code)
+            except UpdateError as exc:
+                if str(exc) == NO_INTERNET:
+                    return {"status": "offline"}
+                return {"status": "error", "message": str(exc)}
+            status = str(result.get("status") or "")
+            if status == "ok":
+                with self._lock:
+                    self._verified_code = code
+            elif status != "wrong_code":
+                self.set_needs_code(status or "unknown")
+            return {"status": status, "attemptsLeft": result.get("attemptsLeft")}
+        finally:
+            self._verifying.release()
+
+    def install(self, code: Optional[str] = None) -> None:
+        """Download + install the available release. `code` = the update code accepted by
+        verify_code(); None when no code is needed or it was skipped (beta channel)."""
         if self.busy or self.release is None:
+            return
+        code = str(code).strip() if code else None
+        if code and code != self._verified_code:
+            _log("Install refused: the update code was not checked")
+            self._set("error", message="Enter the update code again.")
+            return
+        if not code and _code_needed():
+            _log("Install refused: this update needs a code")
+            self._set("error", message="This update needs an update code from support.")
             return
         release = self.release
         self._cancel.clear()
@@ -699,7 +908,7 @@ class UpdateController:
             try:
                 import AppWatchdog
                 AppWatchdog.set_updating(True)    # watchdog must not restart the old app
-                _write_update_note(release.version)
+                _write_update_note(release.version, code)
                 start_apply(release)
             except Exception:
                 try:

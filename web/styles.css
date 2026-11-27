@@ -787,6 +787,9 @@ svg { display: block; }
 .update-card.error::before {
   content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 2px; background: var(--bad);
 }
+.update-card.warn::before {
+  content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 2px; background: var(--warn);
+}
 .update-icon {
   width: 48px; height: 48px; border-radius: 50%;
   display: grid; place-items: center;
@@ -795,6 +798,7 @@ svg { display: block; }
   flex-shrink: 0;
 }
 .update-card.available .update-icon { border-color: var(--accent); color: var(--accent); }
+.update-card.warn .update-icon { border-color: var(--warn); color: var(--warn); }
 .update-icon svg { width: 22px; height: 22px; }
 .update-icon svg [stroke-width="2"] { stroke-width: 1.5; }
 .update-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -805,6 +809,7 @@ svg { display: block; }
 .update-status.ok { color: var(--ok); }
 .update-status.accent { color: var(--accent-light); }
 .update-status.error { color: var(--bad); }
+.update-status.warn { color: var(--warn); white-space: pre-line; }
 .update-progress { height: 2px; margin-top: 10px; background: var(--line-strong); overflow: hidden; }
 .update-progress[hidden] { display: none; }
 .update-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
@@ -1048,6 +1053,57 @@ body.activation-mode .act-bar {
 }
 .modal-notes[hidden] { display: none; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 28px; }
+
+/* Update code: 4 boxes and a large on-screen keypad (no system keyboard on the tablet) */
+.code-card { width: min(500px, calc(100vw - 48px)); }
+.code-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.code-top h2 { margin-bottom: 12px; }
+.code-note { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--text-faint); }
+.code-note:empty { display: none; }
+.code-boxes { display: flex; justify-content: center; gap: 16px; margin: 26px 0 8px; }
+.code-box {
+  width: 62px; height: clamp(58px, 8vh, 74px);
+  display: grid; place-items: center;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 40px; font-weight: 300; line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+  transition: border-color 0.2s;
+}
+.code-box.filled { border-bottom-color: var(--text-dim); }
+.code-box.current { border-bottom: 2px solid var(--accent); }
+.code-msg {
+  min-height: 22px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font-size: 14px; line-height: 1.5; text-align: center;
+  color: var(--text-dim);
+}
+.code-msg .btn-spin { display: none; color: var(--accent); }
+.code-msg.busy .btn-spin { display: inline-block; }
+.code-msg.error { color: var(--bad); }
+.code-pad {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  width: min(360px, 100%); margin: 16px auto 0;
+}
+.code-key {
+  height: clamp(54px, 8vh, 74px);
+  display: grid; place-items: center;
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: transparent; color: var(--text);
+  font-size: 28px; font-weight: 300;
+  font-variant-numeric: lining-nums;   /* buttons don't inherit it; Raleway's default figures dip */
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.2s;
+}
+.code-key:active { background: var(--accent-soft); border-color: var(--accent); }
+.code-key:disabled { opacity: 0.35; pointer-events: none; }
+.code-key.del svg { width: 26px; height: 26px; }
+#codeSkipRow { justify-content: center; }
+@media (max-height: 760px) {
+  .code-card { padding: 28px 32px 22px; }
+  .code-boxes { margin: 16px 0 6px; }
+  .code-pad { margin-top: 12px; }
+  #codeSkipRow { margin-top: 18px; }
+}
 
 /* ------------------------------------------------ Haptics calibration ---- */
 .cal-card-head { display: flex; align-items: center; gap: 20px; }

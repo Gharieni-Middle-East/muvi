@@ -28,6 +28,38 @@ again needs a serial that is not marked as used in the serial admin.
 Same server and serial formula as Satori (`SERIAL_ADMIN_URL`, `SERIAL_DEVICE_INITIAL = "M"` in
 `constants/constants.py`; tablet IDs from `DeviceInfo.py`).
 
+## Online update (Settings → Software update)
+**Check for updates** looks for a newer Muvi release (GitHub `Gharieni-Middle-East/muvi-releases`).
+It needs internet; without it the card says *No internet connection* and offers **Open Wi-Fi**.
+
+Installing an update needs a one-time **4-digit update code** from support, the same as on Satori.
+Support creates the code for this tablet in the serial admin. A code is valid for **72 hours** and
+locks after **5 wrong tries**.
+
+1. **Check for updates.** If there is an update and a code is waiting for this tablet, the card
+   shows *Update available: version …* and **Update now**.
+2. **Update now** opens *Enter update code*. Type the 4 digits on the on-screen keypad; the code is
+   checked as soon as the 4th digit is in. If it is right, the update downloads, Muvi closes,
+   installs it and opens again (about a minute).
+3. After the restart, Muvi tells the serial admin that the code has been used. If the tablet is
+   offline at that moment, it tries again on every start. If the update was rolled back (the new
+   version didn't start), the code is not used up and still works.
+
+Messages:
+- *Contact support to get an update code for version … / Device ID: …* — there is an update, but
+  this tablet has no usable code: none created yet, expired, locked after 5 wrong tries, or the
+  tablet isn't activated. Give support the Device ID, then tap **Check again** once they have
+  created the code. The exact reason is in `C:\kiosk_launcher\updates\update.log`.
+- *Wrong code (N attempts left)* — type it again. After the 5th wrong try the code is locked and
+  the card shows *Contact support…*.
+- *No internet connection* on the code screen — connect to Wi-Fi and type the code again.
+
+**Beta tablets** (`C:\kiosk_launcher\update_channel.txt` containing `beta`) don't need a code: the
+code screen has **Skip (beta)**. A code typed there anyway is checked and used up as normal.
+
+To switch update codes off, set `UPDATE_CODE_REQUIRED = False` in `constants/constants.py`.
+**Update now** then only asks for confirmation, as before.
+
 ## Modes (automatic on Play)
 
 ### 1) Bluetooth (priority when connected in app)

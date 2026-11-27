@@ -1,6 +1,7 @@
 // muve — Software update (Settings) and the Wi-Fi screen. Loaded after app.js.
 // Python side: Api.update_* / Api.wifi_* in main.py; state arrives in get_state()
-// as s.update, s.wifi, s.update_notice and s.app_version.
+// as s.update, s.wifi, s.update_notice and s.app_version. The update code screen is in
+// update_code.js.
 
 // ------------------------------------------------------------------ dialog --
 function showDialog({ title, text, notes = "", buttons }) {
@@ -68,6 +69,12 @@ function renderUpdate(s) {
       text = `Update available: version ${u.available}`;
       tone = "accent"; label = "Update now";
       break;
+    case "needs_code":
+      // One message for no code / expired / locked / not activated (the reason is in update.log).
+      text = `Contact support to get an update code for version ${u.available}.\n`
+        + `Device ID: ${u.device_id || "—"}`;
+      tone = "warn"; label = "Check again";
+      break;
     case "downloading":
       text = `Downloading version ${u.available}… ${u.percent}%`;
       progress = u.percent; label = "Cancel"; ghost = true;
@@ -89,6 +96,7 @@ function renderUpdate(s) {
   }
   el("updateCard").classList.toggle("available", u.state === "available" || u.state === "downloading");
   el("updateCard").classList.toggle("error", u.state === "error" || u.state === "offline");
+  el("updateCard").classList.toggle("warn", u.state === "needs_code");
   const status = el("updateStatus");
   status.textContent = text;
   status.className = `update-status ${tone}`;
@@ -109,6 +117,10 @@ async function onUpdateButton() {
     return;
   }
   if (u.state === "available") {
+    if (u.code_required && typeof openUpdateCode === "function") {
+      openUpdateCode(u);   // the code screen replaces the confirm dialog
+      return;
+    }
     const playing = Boolean(lastState && lastState.playing);
     const choice = await showDialog({
       title: `Update to version ${u.available}?`,
@@ -405,10 +417,16 @@ window.addEventListener("DOMContentLoaded", () => {
 // ------------------------------------------- browser preview (MockApi) --
 (() => {
   if (typeof MockApi === "undefined") return;
+  // ?update=nocode: the check finds no code for this tablet; ?update=beta: Skip on the code screen.
+  // Codes: 1234 ok, 0000 expired, 9999 offline, anything else wrong (locks after 5).
+  const updQ = new URLSearchParams(location.search).get("update") || "";
+  let codeTries = 5;
   const upd = {
     state: "idle", percent: 0, message: "", available: null, notes: "", can_install: true,
     version: typeof APP_VERSION === "string" ? APP_VERSION : "1.0.0",
+    code_required: true, code_skip: false, device_id: "",
   };
+  const needsCode = () => { upd.state = "needs_code"; upd.device_id = "R8721490"; };
   const wifi = {
     available: true, scanning: false, scanned: false, networks: [], current_ssid: "",
     internet: "none", internet_text: "No internet access", connecting_ssid: null,
@@ -436,11 +454,20 @@ window.addEventListener("DOMContentLoaded", () => {
       setTimeout(() => {
         if (!wifi.current_ssid) { upd.state = "offline"; return; }
         upd.state = "available";
+        upd.code_skip = updQ === "beta";
+        if (updQ === "nocode") needsCode();
         upd.available = "1.0.2";
         upd.notes = "- Software update from Settings\n- New Wi-Fi screen\n- Restarts automatically after a crash";
       }, 900);
       return MockApi.get_state();
     },
+    update_verify_code: (code) => new Promise((resolve) => setTimeout(() => {
+      if (code === "1234") resolve({ status: "ok" });
+      else if (code === "9999") resolve({ status: "offline" });
+      else if (code === "0000") { needsCode(); resolve({ status: "expired" }); }
+      else if (--codeTries <= 0) { needsCode(); resolve({ status: "locked" }); }
+      else resolve({ status: "wrong_code", attemptsLeft: codeTries });
+    }, 900)),
     update_install: async () => {
       upd.state = "downloading";
       upd.percent = 0;

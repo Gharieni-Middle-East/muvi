@@ -642,6 +642,41 @@
     </div>
   </div>
 
+  <!-- Software update: one-time 4-digit update code from support (update_code.js) -->
+  <div class="modal" id="codeModal" hidden>
+    <div class="modal-card code-card" role="dialog" aria-modal="true" aria-labelledby="codeTitle">
+      <div class="code-top">
+        <h2 id="codeTitle">Enter update code</h2>
+        <button type="button" class="btn-ghost sm" id="codeCloseBtn">Close</button>
+      </div>
+      <p class="modal-text" id="codeText">Enter the 4-digit code from support.</p>
+      <p class="code-note" id="codeNote"></p>
+      <div class="code-boxes" id="codeBoxes" aria-live="polite">
+        <span class="code-box"></span><span class="code-box"></span><span class="code-box"></span><span class="code-box"></span>
+      </div>
+      <p class="code-msg" id="codeMsg"><span class="btn-spin" aria-hidden="true"></span><span id="codeMsgText"></span></p>
+      <div class="code-pad" id="codePad">
+        <button type="button" class="code-key" data-key="1">1</button>
+        <button type="button" class="code-key" data-key="2">2</button>
+        <button type="button" class="code-key" data-key="3">3</button>
+        <button type="button" class="code-key" data-key="4">4</button>
+        <button type="button" class="code-key" data-key="5">5</button>
+        <button type="button" class="code-key" data-key="6">6</button>
+        <button type="button" class="code-key" data-key="7">7</button>
+        <button type="button" class="code-key" data-key="8">8</button>
+        <button type="button" class="code-key" data-key="9">9</button>
+        <span class="code-key-gap" aria-hidden="true"></span>
+        <button type="button" class="code-key" data-key="0">0</button>
+        <button type="button" class="code-key del" data-key="del" aria-label="Delete">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11a1 1 0 011 1v12a1 1 0 01-1 1H9l-6-7 6-7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9.5l5 5M17 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-actions" id="codeSkipRow" hidden>
+        <button type="button" class="btn-ghost" id="codeSkipBtn">Skip (beta)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Advanced settings password -->
   <div class="modal" id="advModal" hidden>
     <form class="modal-card adv-card" id="advForm" role="dialog" aria-modal="true" aria-labelledby="advTitle" autocomplete="off">
@@ -725,6 +760,7 @@
   <script src="app.js"></script>
   <script src="calibration.js"></script>
   <script src="update_wifi.js"></script>
+  <script src="update_code.js"></script>
   <script src="activation.js"></script>
 </body>
 </html>

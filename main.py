@@ -2323,9 +2323,15 @@ class Api:
         self._updater.check()
         return self.get_state()
 
-    def update_install(self) -> dict[str, Any]:
-        self._updater.install()
+    def update_install(self, code: str | None = None) -> dict[str, Any]:
+        """`code` = the update code the code screen had accepted (None: not needed / beta skip)."""
+        self._updater.install(code)
         return self.get_state()
+
+    def update_verify_code(self, code: str) -> dict[str, Any]:
+        """Code screen: check the 4-digit update code with the serial admin. Blocks only this
+        pywebview call thread. {"status": ok | wrong_code | offline | error | ..., ...}"""
+        return self._updater.verify_code(code)
 
     def update_cancel(self) -> dict[str, Any]:
         self._updater.cancel()
@@ -2504,6 +2510,8 @@ def main() -> None:
     def _on_loaded() -> None:
         # The new version is up - tells the update script not to roll back.
         UpdateManager.mark_started()
+        # Only now report the update code as used (background; retried next start if offline).
+        UpdateManager.complete_pending_code_async()
 
     window.events.loaded += _on_loaded
 

@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import platform
+import sys
 from pathlib import Path
 
 _PLACEHOLDERS = {
@@ -159,20 +160,25 @@ def build_activation_serial(code: str):
     return f"{SERIAL_DEVICE_INITIAL}{tablet}{language}-{code}"
 
 
+def activation_path() -> Path:
+    """Muvi keeps activation.json outside the app folder (same place as main.py's _launcher_file):
+    C:\\kiosk_launcher\\activation.json on the tablet, the project folder in source runs."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent.parent / "activation.json"
+    return Path(__file__).resolve().parent / "activation.json"
+
+
 def activation_record() -> dict:
     """Contents of activation.json (serial + the device ID sent at activation), or {}."""
-    for path in (Path("activation.json"), Path(__file__).resolve().parent / "activation.json"):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("serial"):
-                return data
-        except (OSError, ValueError):
-            continue
-    return {}
+    try:
+        data = json.loads(activation_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and data.get("serial") else {}
 
 
 def activation_serial() -> str:
-    """Serial entered at activation (activation.json in the app's working folder)."""
+    """Serial entered at activation (activation.json, see activation_path())."""
     return str(activation_record().get("serial") or "").strip()
 
 
