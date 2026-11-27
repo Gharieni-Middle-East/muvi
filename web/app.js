@@ -1079,6 +1079,7 @@ function render(s) {
   applyScreen();
   renderPrograms(s);
   renderBtName(s);
+  if (typeof renderBrightness === "function") renderBrightness(s);
   renderSettingsLinks(s);
   renderHapticStyle(s);
   requestAnimationFrame(syncAllRanges);

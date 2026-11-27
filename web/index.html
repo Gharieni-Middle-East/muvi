@@ -14,7 +14,12 @@
         <span class="brand-text">
           <span class="brand-name">MUVI</span>
           <span class="brand-by">by Gharieni</span>
-          <span class="brand-version" id="brandVersion"></span>
+          <span class="brand-meta">
+            <span class="brand-version" id="brandVersion"></span>
+            <button type="button" class="brand-info" id="infoBtn" aria-label="App info">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 11v5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="12" cy="7.8" r="0.9" fill="currentColor"/></svg>
+            </button>
+          </span>
         </span>
       </div>
 
@@ -471,9 +476,21 @@
         <header class="screen-head">
           <div>
             <h1>Settings</h1>
-            <p class="subtle">Software, haptics calibration and connected hardware.</p>
+            <p class="subtle">Brightness, software, haptics calibration and connected hardware.</p>
           </div>
         </header>
+        <div class="update-card brightness-card" id="brightnessCard" hidden>
+          <div class="update-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+          </div>
+          <div class="update-text">
+            <div class="brightness-head">
+              <strong>Brightness</strong>
+              <span class="slider-val" id="brightnessVal">100%</span>
+            </div>
+            <input type="range" id="brightness" min="10" max="100" step="1" value="100" class="range" aria-label="Brightness" />
+          </div>
+        </div>
         <div class="update-card" id="updateCard">
           <div class="update-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -632,6 +649,25 @@
     </main>
   </div>
 
+  <!-- Sidebar -> Info: app details for service / support (app_info.js) -->
+  <div class="modal" id="infoModal" hidden>
+    <div class="modal-card info-card" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+      <h2 class="info-title" id="infoTitle"><span id="infoName">MUVI</span><small>by Gharieni</small></h2>
+      <dl class="info-list">
+        <div class="info-row"><dt>Version</dt><dd id="infoVersion">—</dd></div>
+        <div class="info-row"><dt>Update channel</dt><dd id="infoChannel">—</dd></div>
+        <div class="info-row"><dt>Serial</dt><dd class="info-id" id="infoSerial">—</dd></div>
+        <div class="info-row"><dt>Device ID</dt><dd class="info-id" id="infoDeviceId">—</dd></div>
+        <div class="info-row"><dt>Bluetooth name</dt><dd id="infoBtName">—</dd></div>
+        <div class="info-row"><dt>Company</dt><dd id="infoCompany">—</dd></div>
+        <div class="info-row"><dt>Support</dt><dd id="infoSupport">—</dd></div>
+      </dl>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="infoCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Dialog (update confirmation / "updated to version" notice) -->
   <div class="modal" id="modal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -761,6 +797,8 @@
   <script src="calibration.js"></script>
   <script src="update_wifi.js"></script>
   <script src="update_code.js"></script>
+  <script src="app_info.js"></script>
+  <script src="brightness.js"></script>
   <script src="activation.js"></script>
 </body>
 </html>

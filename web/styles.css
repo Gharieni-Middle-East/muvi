@@ -113,6 +113,19 @@ svg { display: block; }
   letter-spacing: 0.08em;
   color: var(--text-faint);
 }
+/* Info button next to the version: small icon, 36px touch area that doesn't push the nav down */
+.brand-meta { display: flex; align-items: center; gap: 2px; }
+.brand-info {
+  display: grid; place-items: center;
+  width: 36px; height: 36px; margin: -9px 0 -9px -6px;
+  border: none; background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.brand-info svg { width: 18px; height: 18px; }
+.brand-info:hover { color: var(--text-dim); }
+.brand-info:active { color: var(--accent); }
 
 .nav { display: flex; flex-direction: column; }
 .nav-item {
@@ -816,6 +829,11 @@ svg { display: block; }
 .update-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .update-actions .btn-ghost[hidden] { display: none; }
 
+/* Settings -> Brightness: same hairline slider as Volume / Vibration */
+.brightness-card .update-text { gap: 2px; }
+.brightness-head { display: flex; align-items: center; min-height: 28px; }
+.brightness-card .range { margin-top: 4px; }
+
 .hw-swap-card { display: flex; align-items: center; gap: 20px; }
 .hw-swap-card[hidden] { display: none !important; }
 .wifi-radio-card { margin: 0 0 20px; }
@@ -1053,6 +1071,32 @@ body.activation-mode .act-bar {
 }
 .modal-notes[hidden] { display: none; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 28px; }
+
+/* Info popup: label / value list */
+.info-card { width: min(640px, calc(100vw - 48px)); }
+.modal-card h2.info-title { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; letter-spacing: 0.32em; }
+.info-title small {
+  font-size: 11px; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--accent);
+}
+.info-list { border-top: 1px solid var(--line); }
+.info-row {
+  display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 24px; align-items: baseline;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.info-row dt {
+  font-size: 11px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--text-dim);
+}
+.info-row dd { min-width: 0; font-size: 15px; line-height: 1.5; color: var(--text); }
+.info-row dd.info-id {
+  letter-spacing: 0.08em;
+  font-variant-numeric: lining-nums tabular-nums;
+  overflow-wrap: anywhere;   /* long fallback IDs wrap, preferably at their dashes */
+  user-select: text;
+}
+.info-row dd.faint { color: var(--text-faint); }
 
 /* Update code: 4 boxes and a large on-screen keypad (no system keyboard on the tablet) */
 .code-card { width: min(500px, calc(100vw - 48px)); }

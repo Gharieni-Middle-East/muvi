@@ -35,12 +35,13 @@ import webview
 
 import AppWatchdog
 import DeviceInfo
+from BrightnessManager import BrightnessWorker, clamp_brightness
 import UpdateManager
 import device_name
 from audio import aurasens_program, haptics_calibration
 from bt_audio import BluetoothAudioService
 from battery_manager import BatteryManager
-from constants.constants import SERIAL_ADMIN_URL
+from constants.constants import APP_INFO, BRIGHTNESS_CONTROL_ENABLED, SERIAL_ADMIN_URL
 from engine_bridge import EngineBridge
 from hardware_monitor import probe_hardware_status
 from live_audio import probe_live_input
@@ -97,7 +98,7 @@ def _snap(value: float) -> float:
     return round(round(max(0.0, min(1.0, float(value))) / SLIDER_STEP) * SLIDER_STEP, 4)
 _SETTINGS_KEYS = (
     "volume", "vibration", "cutoff_hz", "vibration_mode", "speaker_route",
-    "zone_enabled", "gigaport_roles_flipped", "haptic_dynamics", "haptic_layout",
+    "zone_enabled", "gigaport_roles_flipped", "haptic_dynamics", "haptic_layout", "brightness",
 )
 
 
@@ -150,6 +151,8 @@ def _load_settings() -> dict[str, Any]:
         if key in out:
             out[key] = _snap(out[key])
     _num("cutoff_hz", 40.0, 250.0)
+    if "brightness" in raw:
+        out["brightness"] = clamp_brightness(raw["brightness"])   # 10-100 %, whole numbers
     if raw.get("vibration_mode") in ("haptics", "zones", "stereo"):
         out["vibration_mode"] = raw["vibration_mode"]
     if raw.get("speaker_route") in ("headphones", "secondary", "both"):
@@ -196,6 +199,7 @@ class Api:
             "volume": 0.70,
             "vibration": 0.28,
             "cutoff_hz": 200.0,  # ~76% bass cutoff (40–250 Hz)
+            "brightness": 100,   # Settings -> Brightness, percent (10-100)
             "highpass_hz": 200.0,
             "position": 0.0,
             "input_rms": 0.0,
@@ -341,6 +345,10 @@ class Api:
         self._last_paired_refresh = 0.0
         self._paired_refresh_busy = False
         self._battery = BatteryManager()
+        # Screen brightness: the saved level is applied once at start (WMI on its own thread).
+        self._brightness = BrightnessWorker(
+            initial=self.state["brightness"], enabled=BRIGHTNESS_CONTROL_ENABLED
+        )
         # Activation (see ACTIVATION_NAME). DeviceInfo reads WMI once, never on the UI thread.
         self._activation: dict[str, Any] = _load_activation()
         self._device_lock = threading.Lock()
@@ -954,6 +962,7 @@ class Api:
         snap["nearby_devices"] = [dict(d) for d in self._nearby]
         snap["hardware"] = dict(self._hardware_cache)
         snap["app_version"] = UpdateManager.current_version()
+        snap["brightness_available"] = self._brightness.available
         snap["activation"] = {
             "activated": self._is_activated(),
             "serial": str(self._activation.get("serial") or ""),
@@ -1396,6 +1405,17 @@ class Api:
             self._settings_changed()
         self._engine.set_volume(vol)
         self._engine.set_audio_muted(mute)
+        with self._lock:
+            return self._snapshot()
+
+    def set_brightness(self, value: float) -> dict[str, Any]:
+        """Settings -> Brightness, percent. Clamped to 10-100 and saved; the screen follows at
+        most every 100 ms while the slider moves, always ending on the last value."""
+        level = clamp_brightness(value)
+        with self._lock:
+            self.state["brightness"] = level
+            self._settings_changed()
+        self._brightness.set(level)
         with self._lock:
             return self._snapshot()
 
@@ -2205,6 +2225,31 @@ class Api:
         """(device ID, full serial for this code or None) - first call reads WMI, then cached."""
         with self._device_lock:
             return DeviceInfo.device_id(), DeviceInfo.build_activation_serial(code)
+
+    def get_app_info(self) -> dict[str, Any]:
+        """Sidebar -> Info popup (read-only, for service and support). Every value is a string;
+        "" means it could not be read (the UI shows "—"). Never raises."""
+        def safe(read) -> str:
+            try:
+                return str(read() or "").strip()
+            except Exception as exc:  # noqa: BLE001 - info only
+                print(f"[info] could not read a value: {exc!r}")
+                return ""
+
+        activation = dict(self._activation)
+        return {
+            "name": str(APP_INFO.get("name") or ""),
+            "company": str(APP_INFO.get("company") or ""),
+            "support_email": str(APP_INFO.get("support_email") or ""),
+            "version": safe(UpdateManager.current_version),
+            "channel": safe(UpdateManager.update_channel),          # "stable" | "beta"
+            "activated": bool(activation.get("activated")),
+            "serial": str(activation.get("serial") or "").strip(),
+            # Same rule as the update code message: the ID stored at activation, else the hardware's.
+            "device_id": str(activation.get("device_id") or "").strip()
+            or safe(lambda: self._device_serial()[0]),
+            "bluetooth_name": safe(lambda: device_name.info().get("name")),
+        }
 
     def get_activation(self) -> dict[str, Any]:
         """Activation screen: whether the tablet is activated and what the screen shows."""

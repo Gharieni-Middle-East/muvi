@@ -60,6 +60,19 @@ code screen has **Skip (beta)**. A code typed there anyway is checked and used u
 To switch update codes off, set `UPDATE_CODE_REQUIRED = False` in `constants/constants.py`.
 **Update now** then only asks for confirmation, as before.
 
+## Brightness (Settings)
+**Settings → Brightness** sets the screen brightness (10–100 %; never 0, so the kiosk screen can't
+go completely dark). The level is saved in `muvi_settings.json` with the other settings and applied
+again on every start (default 100 %). It uses Windows WMI brightness, like the Welnamis app; on a
+display without WMI brightness control the row is hidden. Switch it off with
+`BRIGHTNESS_CONTROL_ENABLED = False` in `constants/constants.py`.
+
+## Info button (sidebar)
+The small **i** next to the version in the sidebar opens the app info for service and support:
+version, update channel (Stable / Beta), serial number, Device ID, Bluetooth name, company and
+support e-mail. It is read-only and needs no password. Values that can't be read show "—".
+Name, company and e-mail are in `APP_INFO` in `constants/constants.py`.
+
 ## Modes (automatic on Play)
 
 ### 1) Bluetooth (priority when connected in app)
