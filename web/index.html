@@ -71,6 +71,19 @@
 
     <!-- Main -->
     <main class="main">
+      <!-- First start: activation steps (shown instead of the sidebar until activated) -->
+      <div class="act-bar" id="actBar">
+        <span class="act-brand">MUVI<small>Setup</small></span>
+        <nav class="act-steps" aria-label="Setup steps">
+          <button type="button" class="act-step" data-step="wifi" id="actStepWifi">
+            <span class="act-num">1</span><span>Wi-Fi</span>
+          </button>
+          <button type="button" class="act-step" data-step="activation" id="actStepActivation">
+            <span class="act-num">2</span><span>Activation</span>
+          </button>
+        </nav>
+      </div>
+
       <!-- NOW PLAYING -->
       <section class="screen" id="screen-now-playing">
         <div class="np-backdrop" id="npBackdrop"></div>
@@ -371,7 +384,7 @@
         <header class="screen-head">
           <div>
             <h1>Wi-Fi</h1>
-            <p class="subtle">Connect to the internet for software updates.</p>
+            <p class="subtle" id="wifiSub">Connect to the internet for software updates.</p>
           </div>
           <div class="head-actions">
             <button class="btn-primary" id="wifiScanBtn">
@@ -410,6 +423,47 @@
         <div class="bt-section bt-section-paired">
           <h2 class="list-title">Networks</h2>
           <ul class="device-list" id="wifiList"></ul>
+        </div>
+      </section>
+
+      <!-- ACTIVATION (first start, step 2) -->
+      <section class="screen" id="screen-activation">
+        <header class="screen-head">
+          <div>
+            <h1>Activation</h1>
+            <p class="subtle" id="actHint">Enter the last 2 characters of the serial number.</p>
+          </div>
+        </header>
+
+        <div class="act-form" id="actForm">
+          <div class="act-serial">
+            <span class="act-prefix" id="actPrefix">…</span>
+            <span class="act-dash" id="actDash">-</span>
+            <input type="text" class="act-code" id="actCode" maxlength="2" placeholder="??"
+                   aria-label="Last 2 characters of the serial number"
+                   autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          </div>
+          <p class="act-error" id="actError" hidden></p>
+
+          <dl class="act-info">
+            <div class="act-info-row"><dt>Device ID</dt><dd id="actDeviceId">—</dd></div>
+            <div class="act-info-row"><dt>Software version</dt><dd id="actVersion">—</dd></div>
+          </dl>
+
+          <button type="button" class="btn-primary" id="actBtn" disabled>
+            <span class="scan-spinner"></span>
+            <span id="actBtnLabel">Activate</span>
+          </button>
+        </div>
+
+        <div class="status-card online" id="actDone" hidden>
+          <div class="status-icon">
+            <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="status-text">
+            <strong>Muvi is activated</strong>
+            <span class="subtle">Opening Muvi…</span>
+          </div>
         </div>
       </section>
 
@@ -511,7 +565,7 @@
           </span>
           <span class="update-text">
             <strong>Advanced settings</strong>
-            <span class="update-status" id="advancedSub">Haptics calibration and Gigaport roles. Service password required.</span>
+            <span class="update-status" id="advancedSub">Haptics calibration, Gigaport roles and tablet activation. Service password required.</span>
           </span>
           <svg class="settings-link-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
@@ -565,6 +619,13 @@
             <button type="button" class="btn-ghost" id="calRevertBtn">Undo</button>
             <button type="button" class="btn-primary" id="calSaveBtn">Save</button>
           </div>
+        </div>
+        <div class="hw-swap-card" id="deactivateCard">
+          <div class="hw-swap-text">
+            <strong>Tablet activation</strong>
+            <p class="subtle" id="deactivateSub">Activated.</p>
+          </div>
+          <button type="button" class="btn-ghost danger" id="deactivateBtn">Deactivate tablet</button>
         </div>
         </div>
       </section>
@@ -664,5 +725,6 @@
   <script src="app.js"></script>
   <script src="calibration.js"></script>
   <script src="update_wifi.js"></script>
+  <script src="activation.js"></script>
 </body>
 </html>

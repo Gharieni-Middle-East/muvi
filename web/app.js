@@ -726,7 +726,9 @@ function screenForNav(nav, s) {
 }
 
 function applyScreen() {
-  const id = screenForNav(currentNav, lastState);
+  // Not activated yet: only the activation steps (activation.js).
+  const forced = typeof activationScreenId === "function" ? activationScreenId() : null;
+  const id = forced || screenForNav(currentNav, lastState);
   document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.screen === currentNav));
   if (id === shownScreen || !el(`screen-${id}`)) return;
   document.querySelectorAll(".screen").forEach((sc) => sc.classList.remove("active"));
@@ -1015,7 +1017,7 @@ function renderSettingsLinks(s) {
   if (advSub) {
     advSub.textContent = unlocked
       ? "Unlocked. Tap to lock."
-      : "Haptics calibration and Gigaport roles. Service password required.";
+      : "Haptics calibration, Gigaport roles and tablet activation. Service password required.";
   }
   const err = el("advError");
   if (err && !el("advModal").hidden) {
@@ -1073,6 +1075,7 @@ function renderBtName(s) {
 function render(s) {
   if (!s) return;
   lastState = s;
+  if (typeof renderActivation === "function") renderActivation(s);
   applyScreen();
   renderPrograms(s);
   renderBtName(s);

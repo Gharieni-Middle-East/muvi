@@ -19,3 +19,7 @@ muvi_settings.json.tmp
 
 # Aurasens programs copied for local testing (never commit: large, third-party content)
 programs/
+
+# tablet activation (saved by the app after the serial was accepted)
+activation.json
+activation.json.tmp

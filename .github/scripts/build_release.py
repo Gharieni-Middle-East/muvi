@@ -72,6 +72,8 @@ HIDDEN_IMPORTS = (
     "winrt.windows.networking.connectivity",
     "winrt.windows.security.credentials",
     "winrt.windows.system",
+    "wmi",           # DeviceInfo (activation), imported inside a function
+    "pythoncom",
 )
 
 TAG_RE = re.compile(r"^v?(?P<base>\d+\.\d+\.\d+)(?P<pre>-[0-9A-Za-z.-]+)?$")

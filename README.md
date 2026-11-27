@@ -2,6 +2,32 @@
 
 Same as old app. New UI + Bluetooth + optional AUX.
 
+## Activation (first start)
+A new tablet has to be activated once with its serial number before Muvi can be used. Until
+then Muvi shows only the setup screen (no menu) and plays no sound.
+
+1. **Wi-Fi** — the normal Wi-Fi screen. Connect to a network; once the internet works, Muvi moves
+   on to step 2 by itself. (Already online, e.g. by cable? Tap **2 Activation** at the top.)
+2. **Activation** — the start of the serial number is filled in from the tablet
+   (`M` + tablet serial + `E`, e.g. `M8721490E`). Type the **last 2 characters** of the serial and
+   tap **Activate**. The screen also shows the Device ID and software version.
+   - If the tablet's serial can't be read, type the **full serial number** instead (e.g. `M8721490E-YU`).
+   - Messages come from the serial admin server, e.g. *Serial number not found.* or
+     *Serial number has already been used.* Without internet: *No internet connection.*
+
+After **Muvi is activated** the app opens on the Bluetooth page. The server marks the serial as
+used on the first successful activation, so the same serial can't activate a second time.
+
+Activation is stored outside the app folder, so updates keep it:
+`C:\kiosk_launcher\activation.json` (source runs: `activation.json` in the project folder).
+
+**Deactivate (service):** Settings → Advanced settings (service password) → **Deactivate tablet**.
+This removes `activation.json`, stops playback and shows the activation screen again. Activating
+again needs a serial that is not marked as used in the serial admin.
+
+Same server and serial formula as Satori (`SERIAL_ADMIN_URL`, `SERIAL_DEVICE_INITIAL = "M"` in
+`constants/constants.py`; tablet IDs from `DeviceInfo.py`).
+
 ## Modes (automatic on Play)
 
 ### 1) Bluetooth (priority when connected in app)

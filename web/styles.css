@@ -583,7 +583,7 @@ svg { display: block; }
 }
 
 /* ------------------------------------------------- List screens (BT, Wi-Fi, Settings) ---- */
-#screen-bluetooth, #screen-wifi, #screen-settings {
+#screen-bluetooth, #screen-wifi, #screen-settings, #screen-activation {
   padding: 56px 72px 48px;
   overflow-y: auto;
   height: 100%;
@@ -939,6 +939,82 @@ svg { display: block; }
   user-select: text;
 }
 .wifi-pass input:focus { border-bottom-color: var(--accent); }
+
+/* -------------------------------------------------------- Activation ---- */
+/* First start: until the tablet is activated the app is only the two setup steps
+   (Wi-Fi, Activation) under a step bar. No sidebar, nothing else to open. */
+.act-bar { display: none; }
+body.activation-mode .app { grid-template-columns: 1fr; }
+body.activation-mode .sidebar { display: none; }
+body.activation-mode .main { display: flex; flex-direction: column; }
+body.activation-mode .screen.active { flex: 1; min-height: 0; height: auto; }
+body.activation-mode #wifiBackBtn { display: none; }
+body.activation-mode .act-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  padding: 28px 72px 0;
+  flex: none;
+}
+.act-brand {
+  display: flex; align-items: baseline; gap: 16px;
+  font-size: 22px; font-weight: 300; letter-spacing: 0.42em;
+}
+.act-brand small {
+  font-size: 11px; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--accent);
+}
+.act-steps { display: flex; gap: 8px; }
+.act-step {
+  display: inline-flex; align-items: center; gap: 12px;
+  min-height: 46px; padding: 0 18px;
+  border: none; border-bottom: 1px solid var(--line);
+  background: transparent; color: var(--text-faint);
+  font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase;
+  cursor: pointer;
+}
+.act-step.active { color: var(--text); border-bottom-color: var(--accent); }
+.act-num {
+  width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid var(--line-strong);
+  font-size: 12px; letter-spacing: 0;
+}
+.act-step.active .act-num { border-color: var(--accent); color: var(--accent); }
+.act-step.done .act-num { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+
+.act-form { max-width: 980px; }
+.act-serial { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; margin: 8px 0 4px; }
+.act-prefix, .act-dash { font-size: 40px; font-weight: 300; letter-spacing: 0.16em; }
+.act-dash { color: var(--text-faint); letter-spacing: 0; }
+.act-code {
+  width: 150px; min-height: 72px;
+  padding: 0 0 0 0.3em;
+  background: transparent;
+  border: none; border-bottom: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 40px; font-weight: 400; letter-spacing: 0.3em; text-align: center;
+  text-transform: uppercase;
+  outline: none;
+  user-select: text;
+}
+.act-code.full { width: min(620px, 100%); padding: 0 4px; font-size: 30px; letter-spacing: 0.12em; text-align: left; }
+.act-code:focus { border-bottom-color: var(--accent); }
+.act-code::placeholder { color: var(--text-faint); }
+.act-code:read-only { color: var(--text-dim); }
+.act-error { margin-top: 14px; font-size: 14px; line-height: 1.5; color: var(--bad); }
+.act-info {
+  margin: 36px 0 32px;
+  padding: 18px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid; gap: 10px;
+}
+.act-info-row { display: flex; align-items: baseline; gap: 24px; }
+.act-info-row dt {
+  width: 190px; flex-shrink: 0;
+  font-size: 11px; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--text-faint);
+}
+.act-info-row dd { min-width: 0; font-size: 14px; color: var(--text-dim); word-break: break-all; user-select: text; }
 
 /* ------------------------------------------------------------ Dialog ---- */
 .modal {

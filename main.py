@@ -30,14 +30,17 @@ if "--engine-worker" in sys.argv:
 
     raise SystemExit(engine_worker.main())
 
+import requests
 import webview
 
 import AppWatchdog
+import DeviceInfo
 import UpdateManager
 import device_name
 from audio import aurasens_program, haptics_calibration
 from bt_audio import BluetoothAudioService
 from battery_manager import BatteryManager
+from constants.constants import SERIAL_ADMIN_URL
 from engine_bridge import EngineBridge
 from hardware_monitor import probe_hardware_status
 from live_audio import probe_live_input
@@ -75,11 +78,19 @@ SETTINGS_SAVE_EVERY_S = 2.0
 
 # Settings -> Advanced settings (haptics calibration) needs the service password. Only its
 # SHA-256 is kept here. It locks again when Settings is left or after ADVANCED_UNLOCK_S idle.
-ADVANCED_PASSWORD_SHA256 = "621cd2c5c653a0da9f14796783b0e49ad1e6e4f937f37b555c14a1902d478f30"
+ADVANCED_PASSWORD_SHA256 = "ba723435a66e490530c3efdfeac868e06fde6e35dcc43fa8528fb1b2c9411ef5"
 ADVANCED_UNLOCK_S = 10 * 60
 ADVANCED_MAX_TRIES = 5          # wrong passwords in a row before a short wait
 ADVANCED_WAIT_S = 30.0
 SLIDER_STEP = 0.02  # Volume / Vibration sliders snap to 2 % steps
+
+# Activation (first start): the serial is checked once with the serial admin server (same API
+# as Satori), then activation.json next to the launcher keeps the tablet activated across
+# updates. Until then no audio starts. Settings -> Advanced settings can remove it again.
+ACTIVATION_NAME = "activation.json"
+ACTIVATION_TIMEOUT_S = 20.0
+ACTIVATION_NO_INTERNET = "No internet connection. Connect to Wi-Fi and try again."
+ACTIVATION_NEEDED = "Activate the tablet first."
 
 
 def _snap(value: float) -> float:
@@ -155,6 +166,20 @@ def _load_settings() -> dict[str, Any]:
     if isinstance(raw.get("gigaport_roles_flipped"), bool):
         out["gigaport_roles_flipped"] = raw["gigaport_roles_flipped"]
     return out
+
+
+def _load_activation() -> dict[str, Any]:
+    """activation.json once the tablet is activated, else {}."""
+    path = _launcher_file(ACTIVATION_NAME)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        print(f"[activation] could not read {path}: {exc!r}")
+        return {}
+    return data if isinstance(data, dict) and data.get("activated") else {}
 
 
 # Set True to open the app fullscreen on the Windows tablet.
@@ -316,6 +341,11 @@ class Api:
         self._last_paired_refresh = 0.0
         self._paired_refresh_busy = False
         self._battery = BatteryManager()
+        # Activation (see ACTIVATION_NAME). DeviceInfo reads WMI once, never on the UI thread.
+        self._activation: dict[str, Any] = _load_activation()
+        self._device_lock = threading.Lock()
+        self._activating = threading.Lock()
+        print(f"[activation] activated: {bool(self._activation)}")
         # Online updates (Settings -> Software update) and Wi-Fi (Wi-Fi screen).
         self._window: Any = None
         self._updater = UpdateManager.UpdateController(on_quit=self._quit_for_update)
@@ -737,6 +767,8 @@ class Api:
         Programs page   -> a program the user started keeps playing; otherwise the phone.
         Other pages     -> the connected phone (Bluetooth Live).
         """
+        if not self._is_activated():
+            return
         with self._lock:
             bt = self.state["bluetooth"]
             page = self.state.get("active_page")
@@ -922,6 +954,10 @@ class Api:
         snap["nearby_devices"] = [dict(d) for d in self._nearby]
         snap["hardware"] = dict(self._hardware_cache)
         snap["app_version"] = UpdateManager.current_version()
+        snap["activation"] = {
+            "activated": self._is_activated(),
+            "serial": str(self._activation.get("serial") or ""),
+        }
         snap["update"] = self._updater.snapshot()
         snap["update_notice"] = self._update_notice
         now = time.monotonic()
@@ -951,6 +987,9 @@ class Api:
         """Start Live. source="aux" = the AUX page: only the UFO202 line-in, never the phone."""
         force_aux = source == "aux"
         with self._lock:
+            if not self._is_activated():
+                self.state["engine_error"] = ACTIVATION_NEEDED
+                return self._snapshot()
             if self.state["play_busy"]:
                 return self._snapshot()
             self.state["play_busy"] = True
@@ -1096,6 +1135,9 @@ class Api:
     def start_demo(self) -> dict[str, Any]:
         """Play assets/demo.wav through the same Gigaport vibration path."""
         with self._lock:
+            if not self._is_activated():
+                self.state["demo"]["error"] = ACTIVATION_NEEDED
+                return self._snapshot()
             if self.state["play_busy"]:
                 return self._snapshot()
             self.state["play_busy"] = True
@@ -2154,6 +2196,127 @@ class Api:
 
         threading.Thread(target=_work, daemon=True, name="bt-forget-all").start()
         return snap
+
+    # -------------------------------------------------------------- Activation --
+    def _is_activated(self) -> bool:
+        return bool(self._activation.get("activated"))
+
+    def _device_serial(self, code: str = "XX") -> tuple[str, str | None]:
+        """(device ID, full serial for this code or None) - first call reads WMI, then cached."""
+        with self._device_lock:
+            return DeviceInfo.device_id(), DeviceInfo.build_activation_serial(code)
+
+    def get_activation(self) -> dict[str, Any]:
+        """Activation screen: whether the tablet is activated and what the screen shows."""
+        device_id, example = self._device_serial()
+        prefix = example[:-2].rstrip("-") if example else ""
+        return {
+            "activated": self._is_activated(),
+            "device_id": device_id,
+            "software_version": UpdateManager.current_version(),
+            "serial_prefix": prefix,
+            "needs_full_serial": not prefix,
+            "serial": str(self._activation.get("serial") or ""),
+        }
+
+    def activate(self, code: str) -> dict[str, Any]:
+        """Check the serial with the serial admin server, then save activation.json.
+        Runs in pywebview's call thread, so the UI stays responsive meanwhile."""
+        if not self._activating.acquire(blocking=False):
+            return {"ok": False, "message": "Already checking the serial number…"}
+        try:
+            return self._activate(str(code or "").strip().upper())
+        finally:
+            self._activating.release()
+
+    def _activate(self, code: str) -> dict[str, Any]:
+        device_id, serial = self._device_serial(code or "XX")
+        if serial is None:
+            return {
+                "ok": False,
+                "message": "Enter the full serial number, for example M8721490E-YU.",
+            }
+        if "-" not in code and len(code) != 2:
+            return {"ok": False, "message": "Enter the last 2 characters of the serial number."}
+        version = UpdateManager.current_version()
+        url = f"{SERIAL_ADMIN_URL}/api/verify"
+        print(f"[activation] verifying {serial} (device {device_id}, version {version})")
+        try:
+            resp = requests.post(
+                url,
+                json={"serial": serial, "deviceUniqueId": device_id, "softwareVersion": version},
+                timeout=ACTIVATION_TIMEOUT_S,
+            )
+        except requests.exceptions.RequestException as exc:
+            print(f"[activation] no answer from {url}: {exc!r}")
+            return {"ok": False, "message": ACTIVATION_NO_INTERNET}
+        if resp.status_code != 200:
+            try:
+                body = resp.json()
+            except ValueError:
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            message = str(body.get("details") or body.get("error") or "").strip()
+            print(f"[activation] refused ({resp.status_code}): {message or resp.text[:200]!r}")
+            return {"ok": False, "message": message or "Activation failed. Please try again."}
+
+        # The server has now marked the serial as used: a second try would get "already
+        # used", so the tablet counts as activated from here on even if saving fails.
+        record = {"activated": True, "serial": serial, "device_id": device_id, "software_version": version}
+        self._activation = record
+        print(f"[activation] activated with {serial}")
+        if self._save_activation(record):
+            return {"ok": True}
+        return {
+            "ok": True,
+            "warning": "Muvi is activated, but the activation could not be saved on this tablet. "
+            "Please contact service before restarting the tablet.",
+        }
+
+    def _save_activation(self, record: dict[str, Any]) -> bool:
+        path = _launcher_file(ACTIVATION_NAME)
+        tmp = path + ".tmp"
+        for attempt in (1, 2, 3):
+            try:
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(record, fh)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.replace(tmp, path)
+                with open(path, encoding="utf-8") as fh:
+                    if json.load(fh).get("serial") == record["serial"]:
+                        print(f"[activation] saved {path}")
+                        return True
+            except (OSError, ValueError) as exc:
+                print(f"[activation] !!! could not save {path} (try {attempt}): {exc!r}")
+            time.sleep(0.5)
+        print(
+            f"[activation] !!! ACTIVATION NOT SAVED. The server has marked {record['serial']} as used, "
+            f"so activating again will fail. Create {path} by hand with: {json.dumps(record)}"
+        )
+        return False
+
+    def deactivate(self) -> dict[str, Any]:
+        """Settings -> Advanced settings -> Deactivate tablet (service): remove activation.json,
+        stop playback; the UI shows the activation screen again."""
+        if not self._advanced_ok():
+            return {"ok": False, "message": "Advanced settings are locked."}
+        path = _launcher_file(ACTIVATION_NAME)
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError as exc:
+            print(f"[activation] could not remove {path}: {exc!r}")
+            return {"ok": False, "message": "Could not remove the activation. Please try again."}
+        self._activation = {}
+        print(f"[activation] tablet deactivated ({path} removed)")
+        self.lock_advanced()
+        with self._lock:
+            playing = bool(self.state.get("playing"))
+        if playing:
+            self.stop_live()
+        return {"ok": True}
 
     # ----------------------------------------- Software update (Settings) --
     def update_check(self) -> dict[str, Any]:

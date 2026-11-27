@@ -25,6 +25,10 @@ winrt-Windows.Security.Credentials>=3.2.1 ; sys_platform == "win32"
 # Online updates from GitHub Releases
 requests>=2.31
 
+# Activation: tablet BIOS serial / hardware IDs (DeviceInfo.py, same as Satori)
+wmi ; sys_platform == "win32"
+pywin32 ; sys_platform == "win32"
+
 # Set Windows default playback to VB-Cable on Play
 pycaw>=20240210 ; sys_platform == "win32"
 comtypes>=1.4.0 ; sys_platform == "win32"
