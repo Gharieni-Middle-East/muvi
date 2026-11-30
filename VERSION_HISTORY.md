@@ -34,3 +34,11 @@
 - new pages: Bluetooth (phone list, or the player once a phone is connected), AUX (plays the Behringer AUX input only while this page is open), Programs (Demo as a program card; a program plays only while Programs is open)
 - Advanced settings: Haptics character - Dynamics (MUVI / MUVI+) and Layout (Body zones / Haptics order), saved and applied while playing
 - Programs: the Aurasens programs (Wellness - Elements, Massage - De-Stress, Bonus, Bespoke experiences, Demo) in categories with artwork, artist and length. They play their own vibration: Gigaport outputs 1-8 get Aurasens channels 1, 3, 14, 16, 23, 24, 27, 28, with the music on the headphones/speakers. The programs are copied onto the tablet separately (C:\kiosk_launcher\programs), not part of the update
+
+## v1.0.3
+- activation on first start: connect Wi-Fi, then enter the last 2 characters of the serial number (same serial admin as Satori); Muvi plays no sound until the tablet is activated
+- Advanced settings: Deactivate tablet (service password), shows the setup screen again
+- online updates need a one-time 4-digit update code from support (valid 72 hours, locks after 5 wrong tries); beta tablets can skip it
+- Info button in the sidebar: version, update channel, serial, Device ID, Bluetooth name and support contact
+- Settings: screen brightness slider (10-100 %), remembered after a restart
+- new service password for Advanced settings
